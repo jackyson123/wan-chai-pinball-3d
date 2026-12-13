@@ -307,20 +307,6 @@ export class PinballWorld {
     };
   }
 
-  debugLight(mode: string): void {
-    if (mode === "noenv") this.scene.environment = null;
-    if (mode === "nohemi") {
-      this.scene.traverse((o) => {
-        if ((o as THREE.HemisphereLight).isHemisphereLight) (o as THREE.HemisphereLight).intensity = 0;
-      });
-    }
-    if (mode === "keyoff") {
-      this.scene.traverse((o) => {
-        if ((o as THREE.DirectionalLight).isDirectionalLight) (o as THREE.DirectionalLight).intensity = 0;
-      });
-    }
-  }
-
   rebuildAfterContextRestore(): void {
     this.setupComposer();
   }

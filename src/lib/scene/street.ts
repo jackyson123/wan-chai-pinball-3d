@@ -201,6 +201,8 @@ export class StreetScene {
       [6.9, -9.6],
       [-6.9, 7.6],
       [6.9, 7.6],
+      [-8.4, 12.6],
+      [8.4, 12.6],
     ];
     lampPositions.forEach(([x, z]) => {
       const lamp = kit.streetLamp();
@@ -290,6 +292,29 @@ export class StreetScene {
         const post = cyl(0.045, 0.05, 0.9, 6, lib.post, side * 6.55, -0.12, z);
         this.group.add(post);
       }
+    }
+
+    // warm pools in the foreground so the diorama base never reads as a void
+    for (const [x, z, size, color] of [
+      [0, 13.2, 11, "#ff9a4a"],
+      [-8.2, 12.4, 7, "#ffb43c"],
+      [8.2, 12.4, 7, "#3fe6ff"],
+    ] as Array<[number, number, number, string]>) {
+      const pool = new THREE.Mesh(
+        new THREE.PlaneGeometry(size, size),
+        new THREE.MeshBasicMaterial({
+          map: glowTexture(),
+          color,
+          transparent: true,
+          opacity: 0.16,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          toneMapped: false,
+        }),
+      );
+      pool.rotation.x = -Math.PI / 2;
+      pool.position.set(x, -0.55, z);
+      this.group.add(pool);
     }
 
     // neon reflection of the tower on the wet street

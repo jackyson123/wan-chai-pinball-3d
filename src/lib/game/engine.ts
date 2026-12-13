@@ -552,64 +552,6 @@ export class PinballEngine {
         return this.rules.snapshot();
       },
       sceneStats: () => this.world.diagnostics,
-      contacts: () => this.physics.debugContacts(),
-      dumpPlayfield: () => {
-        const mat = this.world.table.surface.material as THREE.MeshPhysicalMaterial;
-        const img = mat.map?.image as HTMLCanvasElement | undefined;
-        if (!img) return "";
-        const small = document.createElement("canvas");
-        small.width = 256;
-        small.height = 512;
-        const ctx = small.getContext("2d");
-        ctx?.drawImage(img, 0, 0, 256, 512);
-        return small.toDataURL("image/jpeg", 0.8);
-      },
-      debugLight: (mode: string) => this.world.debugLight(mode),
-      soloSurface: (on: boolean) => {
-        const surface = this.world.table.surface;
-        this.world.scene.traverse((o) => {
-          const m = o as THREE.Mesh;
-          if (!m.isMesh && !(o as THREE.Sprite).isSprite && !(o as THREE.Points).isPoints) return;
-          if (o === surface) return;
-          o.visible = !on;
-        });
-        if (!on) this.world.scene.traverse((o) => { o.visible = true; });
-        return true;
-      },
-      debugVeil: (mode: string) => {
-        const glass = this.world.scene.getObjectByName("glassCover");
-        if (glass) glass.visible = mode !== "glass" && mode !== "both";
-        this.world.scene.fog = mode === "fog" || mode === "both" ? null : this.world.scene.fog;
-        return { glassVisible: glass?.visible ?? null };
-      },
-      paintSurface: (mode: string) => {
-        const mesh = this.world.table.surface;
-        if (mode === "red") {
-          mesh.material = new THREE.MeshBasicMaterial({ color: 0xff0000 });
-        } else if (mode === "map") {
-          const src = mesh.material as THREE.MeshPhysicalMaterial;
-          mesh.material = new THREE.MeshBasicMaterial({ map: src.map ?? null });
-        } else if (mode === "normal") {
-          mesh.material = new THREE.MeshNormalMaterial();
-        }
-        return {
-          visible: mesh.visible,
-          position: mesh.position.toArray(),
-          inScene: Boolean(mesh.parent),
-          parentName: mesh.parent?.name ?? null,
-          scale: mesh.scale.toArray(),
-        };
-      },
-      mapInfo: () => {
-        const mat = this.world.table.surface.material as THREE.MeshBasicMaterial;
-        return {
-          hasMap: Boolean(mat.map),
-          mapWidth: (mat.map?.image as { width?: number } | undefined)?.width ?? 0,
-          mapHeight: (mat.map?.image as { height?: number } | undefined)?.height ?? 0,
-          color: `#${mat.color.getHexString()}`,
-          colorScalar: mat.color.r,
-        };
-      },
       ready: true,
     };
     (window as unknown as { __pinball?: typeof api }).__pinball = api;
