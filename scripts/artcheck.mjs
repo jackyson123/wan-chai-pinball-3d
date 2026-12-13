@@ -1,0 +1,24 @@
+import { chromium } from "playwright";
+
+const PORT = process.env.PORT || 3412;
+const quality = process.env.QUALITY || "high";
+const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const ctx = await browser.newContext({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 1 });
+const page = await ctx.newPage();
+const errors = [];
+page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+page.on("pageerror", (e) => errors.push(String(e)));
+await page.goto(`http://127.0.0.1:${PORT}/?quality=${quality}`, { waitUntil: "domcontentloaded" });
+await page.waitForFunction(() => Boolean(window.__pinball?.ready), null, { timeout: 60000 });
+await page.waitForTimeout(1500);
+await page.getByTestId("start-button").click();
+await page.waitForTimeout(2000);
+await page.keyboard.down(" ");
+await page.waitForTimeout(700);
+await page.keyboard.up(" ");
+await page.waitForTimeout(2500);
+const state = await page.evaluate(() => window.__pinball?.getState());
+await page.screenshot({ path: "/workspace/downloads/wc-artcheck.png", timeout: 180000, animations: "disabled" });
+await page.screenshot({ path: "/workspace/downloads/wc-artcheck-table.png", clip: { x: 320, y: 90, width: 960, height: 760 }, timeout: 180000, animations: "disabled" });
+console.log(JSON.stringify({ errors, diag: state?.diagnostics, fps: state?.fps, balls: state?.balls, score: state?.score }, null, 2));
+await browser.close();
