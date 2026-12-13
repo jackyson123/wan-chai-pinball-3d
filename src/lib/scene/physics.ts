@@ -28,6 +28,22 @@ export interface FlipperState {
 export type BallBody = CANNON.Body;
 
 const DEG = Math.PI / 180;
+const INV_DEG = 180 / Math.PI;
+const Y_AXIS = new CANNON.Vec3(0, 1, 0);
+/**
+ * Fixed physics substep. The flipper is rotated inside every substep so a fast
+ * swing sweeps the ball instead of teleporting over it: at 50 rad/s a 1/240
+ * substep moves the bat ~0.27 u at mid-span, enough to slip past a 0.42 u ball,
+ * while 1/480 halves that and keeps every strike clean.
+ */
+const SUBSTEP = 1 / 480;
+const MAX_SUBSTEPS = 20;
+
+/** Clear landing pads for multiball, below the target bank and right of the bus. */
+const EXTRA_SPAWNS = [
+  { x: -1.15, z: -2.55, vx: -2.4, vz: 4.4 },
+  { x: 1.15, z: -2.55, vx: 2.4, vz: 4.4 },
+] as const;
 
 export class PinballPhysics {
   readonly world: CANNON.World;
@@ -49,6 +65,8 @@ export class PinballPhysics {
   private busCooldown = 0;
   private readonly tmp = new CANNON.Vec3();
   private elapsed = 0;
+  private acc = 0;
+  private spawnSerial = 0;
   private busOpen = false;
 
   constructor(private readonly cb: PhysicsCallbacks = {}) {
@@ -66,7 +84,7 @@ export class PinballPhysics {
     });
     const ballFlipper = new CANNON.ContactMaterial(this.ballMat, this.flipperMat, {
       friction: 0.12,
-      restitution: 0.35,
+      restitution: 0.46,
       contactEquationStiffness: 1e8,
     });
     const ballBumper = new CANNON.ContactMaterial(this.ballMat, this.bumperMat, {
@@ -118,7 +136,7 @@ export class PinballPhysics {
         mass: 0,
         type: CANNON.Body.KINEMATIC,
         material: this.flipperMat,
-        position: new CANNON.Vec3(side * FLIPPERS.pivotX, 0.11, FLIPPERS.pivotZ),
+        position: new CANNON.Vec3(side * FLIPPERS.pivotX, FLIPPERS.height / 2 + 0.01, FLIPPERS.pivotZ),
       });
       body.addShape(
         new CANNON.Box(new CANNON.Vec3(FLIPPERS.length / 2, FLIPPERS.height / 2, FLIPPERS.width / 2)),
@@ -292,6 +310,30 @@ export class PinballPhysics {
     return this.balls.includes(body);
   }
 
+  /**
+   * One fixed substep of flipper travel. `theta` is stored in degrees while
+   * `FLIPPERS.omega` is rad/s, so the per-substep cap is converted to degrees
+   * here — the old code clamped a radian budget against a degree value, which
+   * slowed the whole swing to ~0.3°/frame (about 3.8 s for the 64° arc).
+   */
+  private stepFlippers(dt: number): void {
+    for (const f of this.flippers) {
+      const rising = f.target < f.theta;
+      const omega = rising ? FLIPPERS.omega : FLIPPERS.returnOmega;
+      const maxStep = omega * INV_DEG * dt;
+      const delta = Math.max(-maxStep, Math.min(maxStep, f.target - f.theta));
+      if (delta === 0) {
+        if (f.body.angularVelocity.y !== 0) f.body.angularVelocity.set(0, 0, 0);
+        continue;
+      }
+      f.theta += delta;
+      const phi = f.side < 0 ? -f.theta * DEG : Math.PI + f.theta * DEG;
+      f.body.quaternion.setFromAxisAngle(Y_AXIS, phi);
+      f.body.angularVelocity.set(0, ((f.side < 0 ? -1 : 1) * delta * DEG) / dt, 0);
+      f.body.aabbNeedsUpdate = true;
+    }
+  }
+
   get activeBalls(): BallBody[] {
     return this.balls.filter((b) => b.collisionResponse && b.position.y > -1);
   }
@@ -315,16 +357,22 @@ export class PinballPhysics {
 
   spawnExtraBalls(count: number): BallBody[] {
     const spawned: BallBody[] = [];
+    const base = this.spawnSerial++;
     for (const ball of this.balls) {
       if (spawned.length >= count) break;
       if (ball.collisionResponse) continue;
+      // Multiball drops its extra balls into the clear strip between the neon
+      // target bank and the bumpers. The old spawn point sat on top of target
+      // #2 and inside its twin, so the contact solver flung both into the air
+      // and out of the table.
+      const spot = EXTRA_SPAWNS[(base + spawned.length) % EXTRA_SPAWNS.length];
       ball.type = CANNON.Body.DYNAMIC;
       ball.collisionResponse = true;
       ball.wakeUp();
       ball.velocity.setZero();
       ball.angularVelocity.setZero();
-      ball.position.set(ORBIT.cx + 0.3, TABLE.ballRadius + 0.4, ORBIT.cz + ORBIT.outerR + 0.9);
-      ball.velocity.set(-2.5, 1.2, 4.5);
+      ball.position.set(spot.x, TABLE.ballRadius + 0.02, spot.z);
+      ball.velocity.set(spot.vx, 0, spot.vz);
       ball.wakeUp();
       spawned.push(ball);
     }
@@ -384,23 +432,11 @@ export class PinballPhysics {
   }
 
   step(dt: number): void {
-    const sub = 1 / 120;
     this.elapsed += dt;
     this.orbitCooldown = Math.max(0, this.orbitCooldown - dt);
     this.alleyCooldown = Math.max(0, this.alleyCooldown - dt);
     this.railCooldown = Math.max(0, this.railCooldown - dt);
     this.busCooldown = Math.max(0, this.busCooldown - dt);
-
-    // flippers: kinematic angular velocity gives real impulse transfer
-    for (const f of this.flippers) {
-      const maxStep = FLIPPERS.omega * dt;
-      const delta = Math.max(-maxStep, Math.min(maxStep, f.target - f.theta));
-      f.theta += delta;
-      const phi = f.side < 0 ? -f.theta * DEG : Math.PI + f.theta * DEG;
-      f.body.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), phi);
-      f.body.angularVelocity.set(0, ((f.side < 0 ? -1 : 1) * delta * DEG) / Math.max(dt, 0.0001), 0);
-      f.body.aabbNeedsUpdate = true;
-    }
 
     // the shooter-lane flap opens whenever a ball is in or near the lane mouth,
     // then closes behind it so a ball in the playfield cannot roll back in.
@@ -411,7 +447,18 @@ export class PinballPhysics {
     else this.laneGateCooldown = Math.max(0, this.laneGateCooldown - dt);
     this.laneGate.collisionResponse = this.laneGateCooldown <= 0;
 
-    this.world.step(sub, dt, 6);
+    // Fixed substeps driven by hand: the flipper has to rotate a little inside
+    // every substep, so the contact solver sees a real sweep. cannon-es's
+    // internal step() gives no hook between substeps.
+    this.acc = Math.min(this.acc + dt, 0.06);
+    let steps = 0;
+    while (this.acc >= SUBSTEP && steps < MAX_SUBSTEPS) {
+      this.stepFlippers(SUBSTEP);
+      this.world.step(SUBSTEP);
+      this.acc -= SUBSTEP;
+      steps += 1;
+    }
+    if (steps === MAX_SUBSTEPS) this.acc = 0;
 
     for (const ball of this.balls) {
       if (!ball.collisionResponse) continue;

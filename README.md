@@ -74,14 +74,14 @@ src/
     audio.ts           Web Audio 合成音效 + 廣東話報分
     camera.ts          diorama 取景、trauma 震動、FOV punch
 e2e/                   Playwright：3 個視口、輸入、穩定性
-tests/                 Vitest：規則、儲存
+tests/                 Vitest：規則、儲存、擋板手感
 ```
 
 ## 🧪 測試 · Tests
 
 ```bash
 npm run typecheck     # strict TypeScript
-npm run test          # Vitest：18 個規則／儲存測試
+npm run test          # Vitest：23 個規則／儲存／擋板測試
 npm run build
 npm run test:e2e      # Playwright：1440×900 / 980×1400 / 390×844
 ```
@@ -93,6 +93,16 @@ E2E 覆蓋：零 console / page error、零橫向 overflow、canvas 實際有畫
 
 > ⚠️ Headless Chromium 用 SwiftShader 軟件渲染，只有 1–3 fps；
 > 真機（手機 GPU）以 60fps 為目標。測試專注驗證邏輯、輸入、渲染正確性同穩定性。
+
+## 🕹 擋板手感 · Flipper feel
+
+`FLIPPERS.omega = 50 rad/s`（30° → -34° 全程 **22ms**）、`returnOmega = 34 rad/s`
+（放手回彈 33ms）。物理用 1/480 sub-step，擋板喺每個 sub-step 內只轉一小格，
+所以高速翻板唔會掃過粒波、亦唔會將波彈到半空。擋板碰撞體 0.5 高，等粒波
+（球心 y = 0.42）撞板側面而唔係騎過板頂。
+
+`tests/flipper.test.ts` 鎖住：翻板時間、回彈、擊球貼枱、以 34 u/s 撞板唔穿透、
+持板 cradle 唔跌落。Multiball 兩粒額外波由 target bank 同 bumpers 之間空位落下。
 
 ## 🚀 開發 · Development
 

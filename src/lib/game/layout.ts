@@ -22,11 +22,18 @@ export const FLIPPERS = {
   pivotX: 2.45,
   pivotZ: 8.15,
   length: 2.2,
+  /** Angles in degrees; theta grows toward the drain, shrinks toward the top. */
   restAngle: 30,
   upAngle: -34,
-  omega: 17,
+  /** Up-stroke speed in rad/s: 64° of travel in ~22 ms, like a real coil. */
+  omega: 50,
+  /** Spring-back speed in rad/s after release: same 64° in ~36 ms. */
+  returnOmega: 34,
+  /** Collider bat: 0.3 wide, and tall enough that the ball meets its side face
+   *  (ball centre sits at y = 0.42) instead of riding over the top and popping
+   *  into the air. */
   width: 0.3,
-  height: 0.2,
+  height: 0.5,
 } as const;
 
 export const LANE = {

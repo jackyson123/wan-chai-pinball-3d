@@ -213,7 +213,7 @@ export class PinballEngine {
           this.world.rig.addTrauma(0.45);
           this.world.rig.punchFov(5);
           for (let i = 0; i < 3; i += 1) {
-            this.tmp.set(ORBIT.cx + (i - 1) * 0.6, 1.4, ORBIT.cz + 2.4);
+            this.tmp.set((i - 1) * 1.15, 1.0, -2.55);
             this.world.effects.burst(this.tmp, i === 0 ? 0x9ff3ff : 0xffd79a, 22, 5);
             this.world.effects.ring(this.tmp, 0x7fe6ff, 3.6);
           }
@@ -523,6 +523,10 @@ export class PinballEngine {
         tilt: this.tilted,
         fps: this.fps,
         diagnostics: this.world.diagnostics,
+        flippers: this.physics.flipperStates.map((f) => ({
+          theta: Number(f.theta.toFixed(2)),
+          target: f.target,
+        })),
         balls: this.physics.balls.map((b) => ({
           x: Number(b.position.x.toFixed(2)),
           y: Number(b.position.y.toFixed(2)),
