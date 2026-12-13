@@ -19,8 +19,10 @@ declare global {
         ballsInPlay: number;
         diagnostics: { calls: number; triangles: number; geometries: number; textures: number; post: boolean };
         balls: Array<{ x: number; y: number; z: number; active: boolean; speed: number }>;
+        ballSearch: Array<{ nudges: number; rescues: number }>;
       };
       start: () => void;
+      placeBall: (x: number, z: number) => void;
       setFlipper: (side: "left" | "right", pressed: boolean) => void;
       setPlunger: (held: boolean) => void;
       nudge: () => void;

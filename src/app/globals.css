@@ -383,11 +383,14 @@ body {
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
+  /* the score numbers are tabular and must not be squeezed out of the pill */
+  min-width: 0;
 }
 
 .stat .value-num {
   font-size: 17px;
   color: #eaf9ff;
+  white-space: nowrap;
 }
 
 .mult-bar {
@@ -844,7 +847,7 @@ kbd {
     width: 58vw;
   }
   .hud-right {
-    width: 30vw;
+    width: 32vw;
     gap: 5px;
   }
   .score-panel {
@@ -887,10 +890,15 @@ kbd {
     font-size: 20px;
   }
   .hud-right .stat {
-    padding: 4px 7px;
+    padding: 4px 6px;
+    gap: 6px;
   }
   .stat .value-num {
-    font-size: 12px;
+    font-size: 11px;
+    letter-spacing: 0;
+  }
+  .hud-right .label {
+    letter-spacing: 0.04em;
   }
   .label {
     font-size: 7.5px;

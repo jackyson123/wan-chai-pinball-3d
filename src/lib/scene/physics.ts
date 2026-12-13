@@ -45,6 +45,15 @@ const EXTRA_SPAWNS = [
   { x: 1.15, z: -2.55, vx: 2.4, vz: 4.4 },
 ] as const;
 
+/**
+ * Clear landing pads for the ball-search rescue. Same strip as the multiball
+ * spawns, so a lifted ball always lands in open bed with room to roll.
+ */
+const RESCUE_SPAWNS = [
+  { x: -0.85, z: -2.6, vx: -1.1, vz: 3.0 },
+  { x: 0.85, z: -2.6, vx: 1.1, vz: 3.0 },
+] as const;
+
 export class PinballPhysics {
   readonly world: CANNON.World;
   readonly balls: BallBody[] = [];
@@ -63,6 +72,10 @@ export class PinballPhysics {
   private alleyCooldown = 0;
   private railCooldown = 0;
   private busCooldown = 0;
+  private gateKickCooldown = 0;
+  private ringKickCooldown = 0;
+  private nookKickCooldown = 0;
+  private rescueSerial = 0;
   private readonly tmp = new CANNON.Vec3();
   private elapsed = 0;
   private acc = 0;
@@ -392,6 +405,41 @@ export class PinballPhysics {
     this.balls.forEach((b) => this.deactivate(b));
   }
 
+  /** QA hook / ball search: drop a ball at a table position with no spin. */
+  placeBall(x: number, z: number, index = 0): BallBody {
+    const ball = this.balls[index];
+    ball.type = CANNON.Body.DYNAMIC;
+    ball.collisionResponse = true;
+    ball.wakeUp();
+    ball.velocity.setZero();
+    ball.angularVelocity.setZero();
+    ball.position.set(x, TABLE.ballRadius + 0.02, z);
+    ball.wakeUp();
+    return ball;
+  }
+
+  /**
+   * Ball search's last resort: lift a stuck ball out and put it back somewhere
+   * it can roll again. A ball stopped inside the shooter lane goes back on the
+   * plunger (the player shoots again); anything else lands on a clear pad above
+   * the bumpers with a gentle downhill push.
+   */
+  rescueBall(ball: BallBody): "plunger" | "playfield" {
+    if (ball.position.x > LANE.innerX - 0.05 && ball.position.z > LANE.topZ) {
+      ball.position.set(LANE.innerX + 0.62, TABLE.ballRadius + 0.02, LANE.plungerZ);
+      ball.velocity.setZero();
+      ball.angularVelocity.setZero();
+      ball.wakeUp();
+      return "plunger";
+    }
+    const spot = RESCUE_SPAWNS[this.rescueSerial++ % RESCUE_SPAWNS.length];
+    ball.position.set(spot.x, TABLE.ballRadius + 0.02, spot.z);
+    ball.velocity.set(spot.vx, 0, spot.vz);
+    ball.angularVelocity.set(0, 0, 0);
+    ball.wakeUp();
+    return "playfield";
+  }
+
   launch(power: number): void {
     const ball = this.activeBalls.find((b) => b.position.x > LANE.innerX - 0.2 && b.position.z > LANE.plungerZ - 2.5);
     if (!ball) return;
@@ -437,6 +485,9 @@ export class PinballPhysics {
     this.alleyCooldown = Math.max(0, this.alleyCooldown - dt);
     this.railCooldown = Math.max(0, this.railCooldown - dt);
     this.busCooldown = Math.max(0, this.busCooldown - dt);
+    this.gateKickCooldown = Math.max(0, this.gateKickCooldown - dt);
+    this.ringKickCooldown = Math.max(0, this.ringKickCooldown - dt);
+    this.nookKickCooldown = Math.max(0, this.nookKickCooldown - dt);
 
     // the shooter-lane flap opens whenever a ball is in or near the lane mouth,
     // then closes behind it so a ball in the playfield cannot roll back in.
@@ -514,6 +565,59 @@ export class PinballPhysics {
       ) {
         this.alleyCooldown = 2.5;
         this.cb.onAlley?.();
+      }
+
+      // A shut bus gate throws the ball back into the playfield. Without this a
+      // ball rolling up the left lane stopped dead against the closed gate,
+      // pinned there by gravity, and ball search could never free it.
+      if (
+        this.gateKickCooldown <= 0 &&
+        !this.busOpen &&
+        ball.position.x < ALLEY.innerX &&
+        ball.position.z < ALLEY.gateZ + 0.15 &&
+        ball.position.z > ALLEY.gateZ - 1.5 &&
+        Math.hypot(ball.velocity.x, ball.velocity.z) < 3
+      ) {
+        this.gateKickCooldown = 0.6;
+        // straight out sideways is not enough — the mouth's corner holds the
+        // ball — so the flap throws it diagonally back into the playfield
+        ball.velocity.x = Math.max(ball.velocity.x, 5.4);
+        ball.velocity.z = Math.min(ball.velocity.z, -5.4);
+        ball.velocity.y = Math.max(ball.velocity.y, 1.0);
+        ball.wakeUp();
+      }
+
+      // The strip between the rightmost neon target and the shooter-lane wall
+      // is a dead end: a ball that dribbles into it jams in the corner above
+      // the target, where gravity holds it. Shove it back into the playfield.
+      if (
+        this.nookKickCooldown <= 0 &&
+        ball.position.x > 3.15 &&
+        ball.position.z < -4.15 &&
+        ball.position.z > -5.6 &&
+        Math.hypot(ball.velocity.x, ball.velocity.z) < 1.2
+      ) {
+        this.nookKickCooldown = 0.5;
+        ball.velocity.x = Math.min(ball.velocity.x, -2.6);
+        ball.velocity.y = Math.max(ball.velocity.y, 0.7);
+        ball.wakeUp();
+      }
+
+      // The orbit ring's channel only opens on the +X side, so a ball that
+      // settles inside it walks along the channel toward that gap instead of
+      // soaking there (the orbit kicker above only covers the upper half).
+      if (
+        this.ringKickCooldown <= 0 &&
+        dist > ORBIT.innerR + 0.12 &&
+        dist < ORBIT.outerR + 0.05 &&
+        this.speedOf(ball) < 0.7
+      ) {
+        this.ringKickCooldown = 0.8;
+        const theta = Math.atan2(dz, dx);
+        const spin = theta >= 0 ? 1 : -1;
+        ball.velocity.set(Math.sin(theta) * spin * 6.5, 0.3, -Math.cos(theta) * spin * 6.5);
+        ball.angularVelocity.set(0, 0, 0);
+        ball.wakeUp();
       }
     }
   }

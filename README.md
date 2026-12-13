@@ -60,6 +60,7 @@ src/
   components/          HUD、7-segment 分數牌、標題／暫停／結算畫面、觸控擋板
   lib/game/
     rules.ts           純規則層：分數、倍數、任務狀態機、Multiball（有 unit test）
+    ball-search.ts     防卡波：偵測停滯→拍機→硬救波（有 unit test）
     engine.ts          遊戲迴圈、輸入、球生命週期、音效／VFX 觸發、QA hooks
     layout.ts          台面幾何唯一真相（視覺同物理共用）
     storage.ts         localStorage 最高分
@@ -81,14 +82,15 @@ tests/                 Vitest：規則、儲存、擋板手感
 
 ```bash
 npm run typecheck     # strict TypeScript
-npm run test          # Vitest：23 個規則／儲存／擋板測試
+npm run test          # Vitest：37 個規則／儲存／擋板／防卡波測試
 npm run build
 npm run test:e2e      # Playwright：1440×900 / 980×1400 / 390×844
 ```
 
 E2E 覆蓋：零 console / page error、零橫向 overflow、canvas 實際有畫嘢、
 擋板與發射掣輸入、得分、五塊霓虹升 5x、三鎖三球 Multiball、天星 Jackpot、
-九巴後巷開閘、三球耗盡結算同 localStorage 最高分、暫停／靜音，以及各視口
+九巴後巷開閘、三球耗盡結算同 localStorage 最高分、暫停／靜音、防卡波救波
+（波跌入右下死角同卡死時一定救得返）、手機 HUD 數字唔會出界，以及各視口
 **120 秒穩定性測試**（無白畫面、無 NaN、無 heap 洩漏）。
 
 > ⚠️ Headless Chromium 用 SwiftShader 軟件渲染，只有 1–3 fps；
@@ -103,6 +105,28 @@ E2E 覆蓋：零 console / page error、零橫向 overflow、canvas 實際有畫
 
 `tests/flipper.test.ts` 鎖住：翻板時間、回彈、擊球貼枱、以 34 u/s 撞板唔穿透、
 持板 cradle 唔跌落。Multiball 兩粒額外波由 target bank 同 bumpers 之間空位落下。
+
+## 🛟 防卡波 · Ball search
+
+粒波一旦停死，畫面上會出「球卡住 · 自動拍機」，但唔會再無限 loop：
+
+1. 停低 **1.6 秒** → 自動拍機（nudge）一次；
+2. 再過 1.6 秒仍然唔郁 → 再拍一次；
+3. 第三次 → **硬救波**：將粒波放返 bumpers 上面嘅空位（發射道內就放返 plunger），
+   出「BALL RETURNED · 救波」，卡波計數清零。
+
+「停死」用**位移**判斷，唔止用速度——粒波喺 V 形死角以 0.3 u/s 抖震一樣會捉到；
+波停喺擋板上（cradle）或者未發射嘅發射道就唔會當卡波。
+
+台面亦補咗幾個真正嘅死角：
+
+- **右下缺咗斜導軌**（Jacky 回報嘅 bug）：右邊 x 2.72–4.35、z > 7.45 係一個四面封死、
+  又唔計 drain 嘅口袋，粒波跌落去就永遠出唔返，`Ball search` 因此無限 loop。
+  已補返同左邊對稱嘅導軌 `(4.35, 5.9) → (2.72, 7.45)`，波會流向右擋板。
+- 中銀鋼軌通道原本只有 0.82 闊（波直徑 0.84），慢落嚟會夾死；外圈由 2.42 拉到 2.6，
+  並加咗沿軌道推向出口嘅 kicker。
+- 九巴閘門關閉時會將波斜向彈返出台面；霓虹靶右邊死角有側推；
+  兩邊擋板旁嘅 apron 同閘門口都列入「密封口袋」，0.5 秒內直接救波。
 
 ## 🚀 開發 · Development
 

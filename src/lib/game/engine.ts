@@ -1,8 +1,9 @@
 import * as THREE from "three";
-import { PinballPhysics } from "@/lib/scene/physics";
+import { PinballPhysics, type BallBody } from "@/lib/scene/physics";
 import { PinballWorld } from "@/lib/scene/world";
 import { GameAudio } from "@/lib/scene/audio";
 import { PinballRules, type RulesEvent, type RulesSnapshot } from "@/lib/game/rules";
+import { BallSearch } from "@/lib/game/ball-search";
 import { readHighScore, writeHighScore } from "@/lib/game/storage";
 import { LANE, ORBIT } from "@/lib/game/layout";
 
@@ -53,7 +54,8 @@ export class PinballEngine {
   private timeScale = 1;
   private launchCooldown = 0;
   private serveTimer = 0;
-  private stuckTimer = 0;
+  /** One watchdog per pooled ball: nudge, nudge, then lift it back into play. */
+  private readonly ballSearch: BallSearch[] = [new BallSearch(), new BallSearch(), new BallSearch()];
   private muted = false;
   private previousHigh = 0;
   private readonly ballPos = new THREE.Vector3();
@@ -286,6 +288,7 @@ export class PinballEngine {
     this.timeScale = 1;
     this.hitstop = 0;
     this.physics.setAllBallsInactive();
+    this.ballSearch.forEach((s) => s.reset());
     this.serveBall();
     this.publishHud();
   }
@@ -446,20 +449,25 @@ export class PinballEngine {
       this.physics.setBusOpen(this.rules.busOpen);
       this.world.table.setBusGateOpen(this.rules.busOpen);
 
-      // stuck-ball search
-      const ball = this.physics.balls.find((b) => b.collisionResponse);
-      if (ball && this.launchCooldown <= 0) {
-        const speed = this.physics.speedOf(ball);
-        const atPlunger = ball.position.z > LANE.plungerZ - 1.4 && ball.position.x > LANE.innerX;
-        if (!atPlunger && speed < 0.22) {
-          this.stuckTimer += rawDt;
-          if (this.stuckTimer > 1.6) {
-            this.stuckTimer = 0;
-            this.physics.nudge(ball.position.x > 0 ? -1 : 1);
-            this.emit({ kind: "toast", text: "球卡住 · 自動拍機", sub: "Ball search", color: "#9ff3ff" });
-          }
-        } else {
-          this.stuckTimer = 0;
+      // stuck-ball search: two nudges at most, then lift the ball back into play
+      for (let i = 0; i < this.physics.balls.length; i += 1) {
+        const body = this.physics.balls[i];
+        if (!this.ballSearch[i]) this.ballSearch[i] = new BallSearch();
+        const action = this.ballSearch[i].update(rawDt, {
+          x: body.position.x,
+          y: body.position.y,
+          z: body.position.z,
+          speed: this.physics.speedOf(body),
+          active: body.collisionResponse,
+          justLaunched: this.launchCooldown > 0,
+        });
+        if (action === "nudge") {
+          this.physics.nudge(body.position.x > 0 ? -1 : 1);
+          this.audio.bus();
+          this.world.rig.addTrauma(0.18);
+          this.emit({ kind: "toast", text: "球卡住 · 自動拍機", sub: "Ball search", color: "#9ff3ff" });
+        } else if (action === "rescue") {
+          this.rescueStuckBall(body);
         }
       }
     }
@@ -488,7 +496,29 @@ export class PinballEngine {
     this.launchCooldown = 0.4;
     this.plunge = 0;
     this.serveTimer = 0;
+    this.ballSearch.forEach((s) => s.reset());
     this.publishHud();
+  }
+
+  /**
+   * Last resort of the ball search: lift the ball out of wherever it is pinned
+   * and put it back on the bed (or back on the plunger if it never left the
+   * shooter lane). This is what keeps the search from looping forever.
+   */
+  private rescueStuckBall(ball: BallBody): void {
+    const from = this.tmp.set(ball.position.x, 0.5, ball.position.z);
+    const where = this.physics.rescueBall(ball);
+    const text = where === "plunger" ? "波返發射道 · 再拉弓" : "BALL RETURNED · 救波";
+    this.world.effects.ring(from, 0x43ffa3, 2.2);
+    if (where === "playfield") {
+      this.ballPos.set(ball.position.x, ball.position.y + 0.2, ball.position.z);
+      this.world.effects.ring(this.ballPos, 0x43ffa3, 1.7);
+      this.world.effects.burst(this.ballPos, 0x43ffa3, 14, 3);
+    }
+    this.audio.save();
+    this.audio.callout("救波");
+    this.world.rig.addTrauma(0.12);
+    this.emit({ kind: "toast", text, sub: "Ball search 自動救波", color: "#43ffa3" });
   }
 
   private render(dt: number): void {
@@ -537,8 +567,10 @@ export class PinballEngine {
           wx: Number(b.angularVelocity.x.toFixed(1)),
           wz: Number(b.angularVelocity.z.toFixed(1)),
         })),
+        ballSearch: this.ballSearch.map((s) => ({ nudges: s.nudgeCount, rescues: s.rescues })),
       }),
       start: () => this.start(),
+      placeBall: (x: number, z: number) => this.physics.placeBall(x, z),
       setFlipper: (side: "left" | "right", pressed: boolean) => this.setFlipper(side, pressed),
       setPlunger: (held: boolean) => this.setPlunger(held),
       nudge: () => this.nudge(1),

@@ -48,7 +48,13 @@ export const ORBIT = {
   cx: 0,
   cz: -8,
   innerR: 1.5,
-  outerR: 2.42,
+  /**
+   * The ring channel has to be wider than the ball's diameter (0.84) plus some
+   * play: at 2.42 the passage was 0.82 wide, so a ball that slowed inside the
+   * ring was pinched between the tower plinth and the rail and could never be
+   * kicked free. 2.6 leaves ~0.14 of play on either side of a 0.42 ball.
+   */
+  outerR: 2.6,
   gapHalfAngle: 0.5,
 } as const;
 
@@ -103,8 +109,12 @@ export const WALLS: WallSegment[] = [
   { x1: 4.35, z1: -6.05, x2: 4.35, z2: 10.35, kind: "steel" },
   // short corner deflector at the lane mouth (the exit kicker does the rest)
   { x1: 5.6, z1: -6.05, x2: 5.05, z2: -6.35, kind: "steel" },
-  // left side guide onto the flipper base
+  // side guides onto the flipper bases. Both sides need one: without the right
+  // guide a ball dropping down the right wall (x between 2.72 and the shooter
+  // lane at 4.35) fell into the sealed apron below z = 7.45 and never drained,
+  // so the ball-search looped forever.
   { x1: -5.6, z1: 5.9, x2: -2.72, z2: 7.45 },
+  { x1: 4.35, z1: 5.9, x2: 2.72, z2: 7.45 },
   // sealed lower sides (no outlanes — forgiving, phone-friendly)
   { x1: -2.72, z1: 7.45, x2: -2.72, z2: 10.9 },
   { x1: 2.72, z1: 7.45, x2: 2.72, z2: 10.9 },
