@@ -12,6 +12,9 @@ declare global {
         multiplier: number;
         neon: boolean[];
         locks: number;
+        ferryHits: number;
+        jackpot: number;
+        gameOver: boolean;
         multiball: boolean;
         ballsInPlay: number;
         diagnostics: { calls: number; triangles: number; geometries: number; textures: number; post: boolean };
@@ -27,6 +30,13 @@ declare global {
       advance: (seconds: number) => unknown;
       sceneStats: () => { calls: number; triangles: number; geometries: number; textures: number };
       contacts: () => unknown[];
+      qa: {
+        orbit: () => void;
+        target: (index: number) => void;
+        bumper: () => void;
+        alley: () => void;
+        drain: () => void;
+      };
     };
   }
 }

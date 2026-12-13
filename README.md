@@ -81,14 +81,15 @@ tests/                 Vitest：規則、儲存
 
 ```bash
 npm run typecheck     # strict TypeScript
-npm run test          # Vitest：17 個規則／儲存測試
+npm run test          # Vitest：18 個規則／儲存測試
 npm run build
 npm run test:e2e      # Playwright：1440×900 / 980×1400 / 390×844
 ```
 
 E2E 覆蓋：零 console / page error、零橫向 overflow、canvas 實際有畫嘢、
-擋板與發射掣輸入、得分／任務觸發、暫停／靜音，以及 **120 秒穩定性測試**
-（無白畫面、無 NaN、無 heap 洩漏）。
+擋板與發射掣輸入、得分、五塊霓虹升 5x、三鎖三球 Multiball、天星 Jackpot、
+九巴後巷開閘、三球耗盡結算同 localStorage 最高分、暫停／靜音，以及各視口
+**120 秒穩定性測試**（無白畫面、無 NaN、無 heap 洩漏）。
 
 > ⚠️ Headless Chromium 用 SwiftShader 軟件渲染，只有 1–3 fps；
 > 真機（手機 GPU）以 60fps 為目標。測試專注驗證邏輯、輸入、渲染正確性同穩定性。

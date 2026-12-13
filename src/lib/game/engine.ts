@@ -552,6 +552,15 @@ export class PinballEngine {
         return this.rules.snapshot();
       },
       sceneStats: () => this.world.diagnostics,
+      /** QA hooks: fire a real gameplay event through the same handlers the
+       *  physics uses, so mission logic can be verified end to end. */
+      qa: {
+        orbit: () => this.onOrbit(),
+        target: (index: number) => this.onTarget(index),
+        bumper: () => this.onBumper(0, 8),
+        alley: () => this.onAlley(),
+        drain: () => this.onDrain(),
+      },
       ready: true,
     };
     (window as unknown as { __pinball?: typeof api }).__pinball = api;

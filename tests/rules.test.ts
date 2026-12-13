@@ -91,6 +91,18 @@ describe("PinballRules scoring", () => {
     expect(rules.snapshot().locks).toBe(0);
   });
 
+  it("keeps orbit locks across balls so the lock bank can be finished over a game", () => {
+    const rules = new PinballRules();
+    rules.start();
+    rules.completeOrbit();
+    rules.completeOrbit();
+    rules.launchedAt = null;
+    rules.drain();
+    expect(rules.snapshot().locks).toBe(2);
+    const third = rules.completeOrbit();
+    expect(third.some((e) => e.type === "multiball")).toBe(true);
+  });
+
   it("keeps playing through multiball ball losses and only ends after the last ball", () => {
     const rules = new PinballRules();
     rules.start();

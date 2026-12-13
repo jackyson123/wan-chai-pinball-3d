@@ -257,7 +257,8 @@ export class PinballRules {
     this.multiball = false;
     this.combo = 0;
     this.comboTimer = 0;
-    this.locks = 0;
+    // orbit locks persist across balls, so a player can finish the lock bank
+    // over the whole game — not only inside one ball
     this.launchedAt = null;
     this.ballsRemaining -= 1;
     events.push({ type: "ball-drained", ballsRemaining: this.ballsRemaining, ball: this.ball });
